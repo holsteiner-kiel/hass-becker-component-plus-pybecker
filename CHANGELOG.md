@@ -11,6 +11,8 @@ A bug-fix and HACS-readiness release. Entity IDs, unique IDs, the
 - Release the stick and communicator thread when setup fails after the connection was opened
 - Report the real unit id in the `log_units` service when lower units are unconfigured; unknown unit codes from an imported database are logged and skipped
 - Add HACS and hassfest validation; manifest keys in the order hassfest requires
+- Declare the `file_upload` dependency used by the database import step of the config flow
+- Drop the `pyserial` requirement: Home Assistant ships it itself and hassfest rejects it in custom integrations
 
 ## 0.6.1
 

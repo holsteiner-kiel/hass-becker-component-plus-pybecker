@@ -6,13 +6,12 @@
   ],
   "config_flow": true,
   "dependencies": [
+    "file_upload",
     "http"
   ],
   "documentation": "https://github.com/holsteiner-kiel/hass-becker-component-plus-pybecker",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/holsteiner-kiel/hass-becker-component-plus-pybecker/issues",
-  "requirements": [
-    "pyserial==3.5"
-  ],
+  "requirements": [],
   "version": "0.7.2"
 }
