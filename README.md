@@ -3,7 +3,7 @@
 <p align="center"><img src="brand/logo.png" alt="Becker for Home Assistant" width="512"></p>
 
 [![CI](https://github.com/holsteiner-kiel/hass-becker-component-plus-pybecker/actions/workflows/ci.yml/badge.svg)](https://github.com/holsteiner-kiel/hass-becker-component-plus-pybecker/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-0.7.1-blue)
+![Version](https://img.shields.io/badge/version-0.7.2-blue)
 
 A maintained Home Assistant integration for controlling **Becker Centronic RF covers** with a Becker Centronic USB stick.
 
@@ -37,7 +37,7 @@ The bundled `pybecker/` code is based on Nicolas Berthel's **pybecker 1.1.0** an
 
 ### HACS
 
-1. Add this repository to HACS as a custom integration repository if it is not already available in your HACS installation.
+1. In HACS, open **⋮ → Custom repositories**, add `https://github.com/holsteiner-kiel/hass-becker-component-plus-pybecker` with type **Integration**.
 2. Install **Becker Centronic**.
 3. Restart Home Assistant.
 4. Go to **Settings → Devices & services → Add integration** and search for **Becker**.
