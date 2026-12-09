@@ -9,10 +9,10 @@
     "http"
   ],
   "documentation": "https://github.com/holsteiner-kiel/hass-becker-component-plus-pybecker",
-  "issue_tracker": "https://github.com/holsteiner-kiel/hass-becker-component-plus-pybecker/issues",
   "iot_class": "local_push",
+  "issue_tracker": "https://github.com/holsteiner-kiel/hass-becker-component-plus-pybecker/issues",
   "requirements": [
     "pyserial==3.5"
   ],
-  "version": "0.7.1"
+  "version": "0.7.2"
 }
