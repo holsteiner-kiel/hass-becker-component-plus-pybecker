@@ -111,6 +111,7 @@ def test_connection_write_reopens_after_failure() -> None:
     connection._is_serial = True
     connection._connection = transport
     connection._last_rebuild_attempt = 0.0
+    connection._next_open_attempt = 0.0
 
     def reopen(strict: bool = False) -> None:
         transport.is_open = True
@@ -134,6 +135,7 @@ def test_connection_read_closes_after_failure() -> None:
     connection._is_serial = True
     connection._connection = transport
     connection._last_rebuild_attempt = 0.0
+    connection._next_open_attempt = 0.0
     connection._open = MagicMock()
 
     assert connection.read() == b""
@@ -324,6 +326,7 @@ def test_open_runtime_serial_failure_triggers_rebuild() -> None:
     connection._device = "/dev/ttyUSB0"
     connection._is_serial = True
     connection._last_rebuild_attempt = 0.0
+    connection._next_open_attempt = 0.0
     transport = MagicMock()
     transport.is_open = False
     transport.open.side_effect = OSError("gone")
@@ -340,6 +343,7 @@ def test_open_runtime_network_failure_does_not_rebuild() -> None:
     connection._device = "socket://host:5000"
     connection._is_serial = False
     connection._last_rebuild_attempt = 0.0
+    connection._next_open_attempt = 0.0
     transport = MagicMock()
     transport.is_open = False
     transport.open.side_effect = OSError("offline")
@@ -373,6 +377,7 @@ def test_maybe_rebuild_replaces_transport() -> None:
     connection._device = "/dev/ttyUSB0"
     connection._is_serial = True
     connection._last_rebuild_attempt = 0.0
+    connection._next_open_attempt = 0.0
     old_transport = MagicMock()
     new_transport = MagicMock()
     connection._connection = old_transport
@@ -393,6 +398,7 @@ def test_maybe_rebuild_keeps_old_transport_when_build_fails() -> None:
     connection._device = "/dev/ttyUSB0"
     connection._is_serial = True
     connection._last_rebuild_attempt = 0.0
+    connection._next_open_attempt = 0.0
     old_transport = MagicMock()
     connection._connection = old_transport
     connection._build_serial = MagicMock(
@@ -450,6 +456,7 @@ def test_open_strict_wraps_transport_error() -> None:
     connection = BeckerConnection.__new__(BeckerConnection)
     connection._device = "/dev/ttyUSB0"
     connection._is_serial = True
+    connection._next_open_attempt = 0.0
     transport = MagicMock()
     transport.is_open = False
     transport.open.side_effect = OSError("offline")
@@ -526,6 +533,7 @@ def test_maybe_rebuild_tolerates_close_failure() -> None:
     connection._device = "/dev/ttyUSB0"
     connection._is_serial = True
     connection._last_rebuild_attempt = 0.0
+    connection._next_open_attempt = 0.0
     old_transport = MagicMock()
     old_transport.close.side_effect = OSError("already gone")
     new_transport = MagicMock()
@@ -618,3 +626,24 @@ def test_communicator_constructor_initializes_runtime_state() -> None:
     assert communicator._stop_flag.is_set() is False
     assert communicator._force_stop_flag.is_set() is False
     assert communicator._last_available is None
+
+
+def test_reopen_attempts_are_rate_limited() -> None:
+    """A missing device is not hammered, but an explicit check always runs."""
+    transport = MagicMock()
+    transport.is_open = False
+    transport.open.side_effect = OSError("offline")
+    with patch(
+        "custom_components.becker.pybecker.becker_helper.serialx.serial_for_url",
+        return_value=transport,
+    ):
+        connection = BeckerConnection("192.0.2.10")
+        connection._open()
+        assert transport.open.call_count == 1
+
+        connection._next_open_attempt = 0.0
+        connection._open()
+        assert transport.open.call_count == 2
+
+        with pytest.raises(BeckerConnectionError):
+            connection._open(strict=True)

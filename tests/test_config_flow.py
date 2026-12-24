@@ -7,11 +7,13 @@ from unittest.mock import MagicMock, patch
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from homeassistant.config_entries import SOURCE_IMPORT, SOURCE_RECONFIGURE, SOURCE_USER
+from homeassistant.config_entries import SOURCE_IMPORT, SOURCE_RECONFIGURE, SOURCE_USB, SOURCE_USER
 from homeassistant.const import CONF_DEVICE, CONF_FILENAME, CONF_HOST, CONF_PORT
 from homeassistant.core import DOMAIN as HOMEASSISTANT_DOMAIN, HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import issue_registry as ir
+
+from homeassistant.helpers.service_info.usb import UsbServiceInfo
 
 from custom_components.becker.const import (
     CONF_CHANNEL,
@@ -742,6 +744,8 @@ async def test_reconfigure_loaded_entry_only_tests_other_ports(
 
     assert result["reason"] == "reconfigure_successful"
     assert mock_config_entry.data[CONF_FILENAME] == "new.db"
+    # Exactly one reload
+    mock_becker.close.assert_called_once()
     assert mock_test_connection.called is tested
 
 
@@ -765,3 +769,59 @@ def test_title_from_device_drops_url_query() -> None:
         _title_from_device("esphome://192.0.2.1:6053/?port_name=x&key=secret")
         == "Becker (192.0.2.1:6053)"
     )
+
+
+USB_INFO = UsbServiceInfo(
+    device="/dev/serial/by-id/usb-Becker-Antriebe_GmbH_CDC_RS232_v125_Centronic-if00",
+    vid="2638",
+    pid="0013",
+    serial_number=None,
+    manufacturer="Becker-Antriebe GmbH",
+    description="CDC RS232 v125 Centronic",
+)
+
+
+@pytest.mark.usefixtures("mock_setup_entry")
+async def test_usb_discovery(
+    hass: HomeAssistant, mock_test_connection: MagicMock
+) -> None:
+    """A discovered stick is set up after confirmation, also after an error."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USB}, data=USB_INFO
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "usb_confirm"
+
+    mock_test_connection.side_effect = BeckerConnectionError("busy")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["errors"] == {"base": "cannot_connect"}
+
+    mock_test_connection.side_effect = None
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {
+        CONF_CONNECTION_TYPE: CONNECTION_TYPE_SERIAL,
+        CONF_DEVICE: USB_INFO.device,
+        CONF_FILENAME: DEFAULT_DB_FILENAME,
+    }
+    assert result["result"].unique_id == USB_INFO.device
+
+
+@pytest.mark.parametrize("same_path", [True, False])
+async def test_usb_discovery_ignores_configured_stick(
+    hass: HomeAssistant, same_path: bool
+) -> None:
+    """A configured stick is not offered again, whatever its entry calls it."""
+    device = USB_INFO.device if same_path else "/dev/ttyACM0"
+    MockConfigEntry(
+        domain=DOMAIN, data={CONF_DEVICE: device}, unique_id=device
+    ).add_to_hass(hass)
+    with patch(
+        "custom_components.becker.config_flow.os.path.realpath",
+        return_value="/dev/ttyACM0",
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_USB}, data=USB_INFO
+        )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"

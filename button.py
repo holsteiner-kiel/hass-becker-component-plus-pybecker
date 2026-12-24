@@ -49,14 +49,12 @@ class BeckerPairButton(ButtonEntity):
         # Share the cover's device so the button shows up on the cover. The
         # name is set here too because platforms set up concurrently and the
         # button may register before the cover names the device.
-        device_info = DeviceInfo(
+        self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"{entry_id}_{channel}")},
             name=name,
             manufacturer=MANUFACTURER,
+            **({"via_device_id": parent_device_id} if parent_device_id else {}),
         )
-        if parent_device_id is not None:
-            device_info["via_device_id"] = parent_device_id
-        self._attr_device_info = device_info
 
     async def async_added_to_hass(self) -> None:
         """Subscribe to communicator availability changes."""

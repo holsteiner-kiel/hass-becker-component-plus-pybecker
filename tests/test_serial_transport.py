@@ -38,7 +38,7 @@ def _read(connection: BeckerConnection) -> bytes:
 
 
 def test_read_and_write(port: tuple[int, str]) -> None:
-    """Bytes pass unchanged and an idle read returns at once."""
+    """Bytes pass unchanged and an idle read returns empty."""
     controller, path = port
     connection = BeckerConnection(path, strict=True)
     try:
@@ -82,6 +82,10 @@ def test_network_bridge_reconnects(socket_enabled: None) -> None:
             f"127.0.0.1:{server.getsockname()[1]}", strict=True
         )
         try:
+            sock = connection._connection._socket
+            assert sock.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE)
+            assert sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE) == 30
+
             peer, _ = server.accept()
             peer.sendall(b"abc")
             assert _read(connection) == b"abc"

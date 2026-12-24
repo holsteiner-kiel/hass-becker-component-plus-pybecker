@@ -3,7 +3,7 @@
 <p align="center"><img src="brand/logo.png" alt="Becker for Home Assistant" width="512"></p>
 
 [![CI](https://github.com/holsteiner-kiel/hass-becker-component-plus-pybecker/actions/workflows/ci.yml/badge.svg)](https://github.com/holsteiner-kiel/hass-becker-component-plus-pybecker/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-0.8.0b1-blue)
+![Version](https://img.shields.io/badge/version-0.8.0b2-blue)
 
 A maintained Home Assistant integration for controlling **Becker Centronic RF covers** with a Becker Centronic USB stick.
 
@@ -108,7 +108,7 @@ Use the **Remote** event entity or debug logging to determine the remote ID and 
 
 - Becker Centronic covers do not provide native position feedback. Position control is estimated from travel time unless an external position template is configured.
 - RF commands use rolling-code counters stored in Home Assistant. Restoring an older database or state export can desynchronize a receiver, so rollback protection is deliberately enforced.
-- Automatic USB discovery is not currently implemented; the serial device is selected during setup.
+- Only sticks that identify as `2638:0013` with "Centronic" in their name are discovered automatically; select the serial port of any other stick during setup.
 - The serial port is opened exclusively, so no other program or integration can use the stick at the same time.
 - Home Assistant 2026.6 or newer is required.
 - Pairing still requires the target Becker receiver to be placed into its learn/pairing mode.
@@ -124,7 +124,9 @@ Removing the Home Assistant config entry does not unpair the physical Becker rec
 Before deleting or migrating an installation, export the Becker state or database if you may need the rolling-code state again later.
 
 ## Configuration via the UI (recommended)
-Since version 0.4.0 the integration is set up in the Home Assistant UI:
+Since version 0.4.0 the integration is set up in the Home Assistant UI. A Centronic
+stick plugged into the Home Assistant host is usually discovered automatically; you
+only have to confirm it. Otherwise:
 
 1. Go to **Settings** → **Devices & services** → **Add integration** and search for **Becker**.
 2. Choose the connection type:
