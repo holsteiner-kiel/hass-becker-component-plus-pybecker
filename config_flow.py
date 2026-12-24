@@ -143,6 +143,26 @@ def _test_connection(device: str) -> None:
     BeckerConnection(device, strict=True).close()
 
 
+def _is_same_device(first: str, second: str) -> bool:
+    """Return if two device strings name the same port (blocking).
+
+    Local ports are resolved first, because /dev/serial/by-id/... is a
+    symlink to e.g. /dev/ttyACM0.
+    """
+    if first == second:
+        return True
+    return (
+        first.startswith("/dev/")
+        and second.startswith("/dev/")
+        and os.path.realpath(first) == os.path.realpath(second)
+    )
+
+
+def _title_from_device(device: str) -> str:
+    """Return a short entry title without URL credentials or filters."""
+    return f"Becker ({device.partition('?')[0].rstrip('/').rsplit('/', 1)[-1]})"
+
+
 def _validate_cover_input(
     user_input: dict[str, Any], require_channel: bool
 ) -> dict[str, str]:
@@ -229,7 +249,7 @@ class BeckerConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors["base"] = "cannot_connect"
             else:
                 return self.async_create_entry(
-                    title=f"Becker ({device.rsplit('/', 1)[-1]})",
+                    title=_title_from_device(device),
                     data={
                         CONF_CONNECTION_TYPE: CONNECTION_TYPE_SERIAL,
                         CONF_DEVICE: device,
@@ -315,6 +335,24 @@ class BeckerConfigFlow(ConfigFlow, domain=DOMAIN):
             menu_options=["reconfigure_serial", "reconfigure_network"],
         )
 
+    async def _async_test_reconfigured_device(
+        self, entry: ConfigEntry, device: str
+    ) -> None:
+        """Validate a replacement device for an existing entry.
+
+        Ports are opened exclusively, so the port the running entry holds
+        cannot be opened a second time. Its open connection is proof enough.
+        """
+        if (
+            entry.state is ConfigEntryState.LOADED
+            and entry.runtime_data.communicator.is_available()
+            and await self.hass.async_add_executor_job(
+                _is_same_device, entry.data[CONF_DEVICE], device
+            )
+        ):
+            return
+        await self.hass.async_add_executor_job(_test_connection, device)
+
     async def async_step_reconfigure_serial(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -325,7 +363,7 @@ class BeckerConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             device = user_input[CONF_DEVICE]
             try:
-                await self.hass.async_add_executor_job(_test_connection, device)
+                await self._async_test_reconfigured_device(entry, device)
             except BeckerConnectionError:
                 errors["base"] = "cannot_connect"
             else:
@@ -371,7 +409,7 @@ class BeckerConfigFlow(ConfigFlow, domain=DOMAIN):
             port = user_input[CONF_PORT]
             device = f"{host}:{port}"
             try:
-                await self.hass.async_add_executor_job(_test_connection, device)
+                await self._async_test_reconfigured_device(entry, device)
             except BeckerConnectionError:
                 errors["base"] = "cannot_connect"
             else:

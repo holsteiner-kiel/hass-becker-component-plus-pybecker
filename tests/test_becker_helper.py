@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
-import serial
+import serialx
 
 from custom_components.becker.pybecker.becker_helper import (
     BeckerCommunicator,
@@ -63,6 +63,12 @@ def test_generate_code_channel_zero_uses_primary_sender_format() -> None:
         ("192.0.2.10", "socket://192.0.2.10:5000", False),
         ("192.0.2.10:6000", "socket://192.0.2.10:6000", False),
         ("socket://192.0.2.10:5000", "socket://192.0.2.10:5000", False),
+        ("rfc2217://192.0.2.10:5000", "rfc2217://192.0.2.10:5000", False),
+        (
+            "esphome-hass://esphome/abc?port_name=/dev/x",
+            "esphome-hass://esphome/abc?port_name=/dev/x",
+            False,
+        ),
     ],
 )
 def test_validate_network_devices(
@@ -82,14 +88,14 @@ def test_validate_missing_linux_serial_device_raises() -> None:
             BeckerConnection._validate_device("/dev/ttyUSB404")
 
 
-def test_build_serial_wraps_pyserial_error() -> None:
+def test_build_serial_wraps_serialx_error() -> None:
     connection = BeckerConnection.__new__(BeckerConnection)
     connection._device = "socket://127.0.0.1:5000"
     connection._is_serial = False
 
     with patch(
-        "custom_components.becker.pybecker.becker_helper.serial.serial_for_url",
-        side_effect=serial.SerialException("boom"),
+        "custom_components.becker.pybecker.becker_helper.serialx.serial_for_url",
+        side_effect=serialx.SerialException("boom"),
     ):
         with pytest.raises(BeckerConnectionError, match="establish connection"):
             connection._build_serial()
@@ -483,7 +489,7 @@ def test_validate_windows_com_device() -> None:
             "win32",
         ),
         patch(
-            "custom_components.becker.pybecker.becker_helper.serial.tools.list_ports.comports",
+            "custom_components.becker.pybecker.becker_helper.serialx.list_serial_ports",
             return_value=[port],
         ),
     ):
@@ -500,7 +506,7 @@ def test_validate_missing_windows_com_device_raises() -> None:
             "win32",
         ),
         patch(
-            "custom_components.becker.pybecker.becker_helper.serial.tools.list_ports.comports",
+            "custom_components.becker.pybecker.becker_helper.serialx.list_serial_ports",
             return_value=[],
         ),
     ):

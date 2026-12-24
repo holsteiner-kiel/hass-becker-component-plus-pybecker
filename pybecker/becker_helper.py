@@ -7,8 +7,7 @@ import queue
 from typing import Any, Callable, Tuple
 import os
 import sys
-import serial
-import serial.tools.list_ports
+import serialx
 
 STX = b'\x02'
 ETX = b'\x03'
@@ -98,7 +97,7 @@ class BeckerConnection():
     Connection class for Becker centronic USB Stick.
     """
     # Minimum seconds between full teardown/rebuild attempts of the
-    # underlying pyserial object once it gets stuck failing to open.
+    # underlying serialx object once it gets stuck failing to open.
     RECONNECT_REBUILD_INTERVAL = 10
 
     def __init__(self, device: str, strict: bool = False) -> None:
@@ -114,15 +113,14 @@ class BeckerConnection():
         self._open(strict=strict)
 
     def _build_serial(self):
-        """Create a fresh pyserial Serial object for the configured device."""
+        """Create a fresh, unopened serialx object for the configured device."""
         try:
-            return serial.serial_for_url(
+            return serialx.serial_for_url(
                 self.device,
                 baudrate=115200,
-                timeout=0,
-                do_not_open=True
+                read_timeout=0,
             )
-        except serial.SerialException as err:
+        except (serialx.SerialException, OSError, ValueError) as err:
             raise BeckerConnectionError(
                 "Error when trying to establish connection using {}.".format(self.device)
             ) from err
@@ -148,7 +146,7 @@ class BeckerConnection():
         try:
             self._connection.write(packet)
         except Exception:
-            # Re-connect on error (covers SerialException and raw OSError on unplug)
+            # Re-connect on error (serialx raises OSError on unplug)
             _LOGGER.debug("Write failed. Try to close and re-open connection to %s", self.device)
             try:
                 self._connection.close()
@@ -164,7 +162,7 @@ class BeckerConnection():
         try:
             packet = self._connection.read(1024)
         except Exception:
-            # Re-connect on error (covers SerialException and raw OSError on unplug)
+            # Re-connect on error (serialx raises OSError on unplug)
             _LOGGER.debug("Read failed. Try to close and re-open connection to %s", self.device)
             try:
                 self._connection.close()
@@ -186,24 +184,21 @@ class BeckerConnection():
                     f"Could not open Becker connection to {self.device}: {err}"
                 ) from err
 
-            if self.is_serial:
-                _LOGGER.debug(
-                    "Establish connection to %s failed, will retry: %s",
-                    self.device,
-                    err,
-                )
+            _LOGGER.debug(
+                "Establish connection to %s failed, will retry: %s",
+                self.device,
+                err,
+            )
+            # Plain sockets reopen cleanly. Everything else is rebuilt: local
+            # ports may hold stale state, and ESPHome ports are bound to a
+            # placeholder until the ESPHome integration has loaded.
+            if not self.device.startswith("socket://"):
                 self._maybe_rebuild()
-            else:
-                _LOGGER.debug(
-                    "Establish connection to %s failed, will retry: %s",
-                    self.device,
-                    err,
-                )
 
     def _maybe_rebuild(self) -> None:
-        """Periodically tear down and recreate the underlying pyserial object.
+        """Periodically tear down and recreate the underlying serialx object.
 
-        A stale pyserial Serial instance can end up wedged after the
+        A stale serial instance can end up wedged after the
         OS-level device path disappears and reappears (e.g. the USB stick
         was power-cycled). Simply retrying .open() on the same object can
         fail to recover even once the device is back, because the object
@@ -239,13 +234,16 @@ class BeckerConnection():
         is_socket = True
         if device is None:
             device = DEFAULT_DEVICE_NAME
+        if "://" in device:
+            # socket://, rfc2217://, esphome://, ... are resolved by serialx
+            return device, False
         if "/dev/" in device:
             if not os.path.exists(device):
                 raise BeckerConnectionError("{} is not existing".format(device))
             is_serial = True
             is_socket = False
         elif sys.platform.startswith('win') and 'COM' in device.upper():
-            if not device.upper() in [i.device for i in serial.tools.list_ports.comports()]:
+            if not device.upper() in [i.device for i in serialx.list_serial_ports()]:
                 raise BeckerConnectionError("{} is not existing".format(device))
             is_serial = True
             is_socket = False

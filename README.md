@@ -3,7 +3,7 @@
 <p align="center"><img src="brand/logo.png" alt="Becker for Home Assistant" width="512"></p>
 
 [![CI](https://github.com/holsteiner-kiel/hass-becker-component-plus-pybecker/actions/workflows/ci.yml/badge.svg)](https://github.com/holsteiner-kiel/hass-becker-component-plus-pybecker/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-0.7.2-blue)
+![Version](https://img.shields.io/badge/version-0.8.0-blue)
 
 A maintained Home Assistant integration for controlling **Becker Centronic RF covers** with a Becker Centronic USB stick.
 
@@ -109,6 +109,8 @@ Use the **Remote** event entity or debug logging to determine the remote ID and 
 - Becker Centronic covers do not provide native position feedback. Position control is estimated from travel time unless an external position template is configured.
 - RF commands use rolling-code counters stored in Home Assistant. Restoring an older database or state export can desynchronize a receiver, so rollback protection is deliberately enforced.
 - Automatic USB discovery is not currently implemented; the serial device is selected during setup.
+- The serial port is opened exclusively, so no other program or integration can use the stick at the same time.
+- Home Assistant 2026.6 or newer is required.
 - Pairing still requires the target Becker receiver to be placed into its learn/pairing mode.
 - Network connections require a transparent serial-to-TCP bridge; the integration does not configure or manage that bridge.
 - Legacy YAML configuration is supported for migration but is deprecated in favor of UI configuration.
@@ -224,7 +226,7 @@ the default device path for the USB Stick should work. The default path is:
 If you run Home Assistant within a Virtual Machine or a Docker container, it 
 might be useful use a different device path.  
 Note: The serial port is opened using 
-the [pySerial serial_for_url handler](https://pyserial.readthedocs.io/en/latest/url_handlers.html).
+[serialx](https://puddly.github.io/serialx/), the serial library of Home Assistant.
 Therefore connections e.g.  over a TCP/IP socket are supported as well.
 
 The Becker integration uses a database file `centronic-stick.db` located in the 

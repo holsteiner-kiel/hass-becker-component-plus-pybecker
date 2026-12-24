@@ -1,3 +1,6 @@
-pytest-homeassistant-custom-component==0.13.364
-pyserial==3.5
+pytest-homeassistant-custom-component==0.13.375
+# Match the Home Assistant version above (homeassistant/package_constraints.txt)
+aiousbwatcher==1.1.2
+habluetooth==7.1.2
+serialx==1.11.0
 pytest-cov==7.1.0

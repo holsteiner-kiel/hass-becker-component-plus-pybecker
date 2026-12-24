@@ -33,7 +33,9 @@ from custom_components.becker.config_flow import (
     _import_cover_data,
     _swap_db,
     _swap_live_db,
+    _is_same_device,
     _test_connection,
+    _title_from_device,
     _validate_cover_input,
 )
 from custom_components.becker.pybecker.becker_helper import BeckerConnectionError
@@ -699,3 +701,67 @@ def test_swap_live_db_restores_backup_when_reopen_fails(tmp_path: Path) -> None:
     assert db_path.read_bytes() == b"old-db"
     assert becker.db is restored_db
 
+
+
+@pytest.mark.usefixtures("mock_becker")
+@pytest.mark.parametrize(
+    ("available", "device", "tested"),
+    [
+        (True, TEST_DEVICE, False),
+        (False, TEST_DEVICE, True),
+        (True, "/dev/ttyUSB9", True),
+    ],
+)
+async def test_reconfigure_loaded_entry_only_tests_other_ports(
+    hass: HomeAssistant,
+    mock_becker: MagicMock,
+    mock_config_entry: MockConfigEntry,
+    mock_test_connection: MagicMock,
+    available: bool,
+    device: str,
+    tested: bool,
+) -> None:
+    """The port held by the running entry must not be opened a second time."""
+    await setup_integration(hass, mock_config_entry)
+    mock_becker.communicator.is_available.return_value = available
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={
+            "source": SOURCE_RECONFIGURE,
+            "entry_id": mock_config_entry.entry_id,
+        },
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "reconfigure_serial"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_DEVICE: device, CONF_FILENAME: "new.db"}
+    )
+    await hass.async_block_till_done()
+
+    assert result["reason"] == "reconfigure_successful"
+    assert mock_config_entry.data[CONF_FILENAME] == "new.db"
+    assert mock_test_connection.called is tested
+
+
+def test_is_same_device_resolves_symlinks() -> None:
+    """A by-id link and its target are the same port."""
+    links = {"/dev/serial/by-id/usb-Becker": "/dev/ttyACM0"}
+    with patch(
+        "custom_components.becker.config_flow.os.path.realpath",
+        side_effect=lambda path: links.get(path, path),
+    ):
+        assert _is_same_device("/dev/serial/by-id/usb-Becker", "/dev/ttyACM0")
+        assert not _is_same_device("/dev/serial/by-id/usb-Becker", "/dev/ttyACM1")
+    assert _is_same_device("bridge:5000", "bridge:5000")
+    assert not _is_same_device("bridge:5000", "bridge:5001")
+
+
+def test_title_from_device_drops_url_query() -> None:
+    """Keys in ESPHome URLs must not end up in the entry title."""
+    assert _title_from_device("/dev/ttyUSB0") == "Becker (ttyUSB0)"
+    assert (
+        _title_from_device("esphome://192.0.2.1:6053/?port_name=x&key=secret")
+        == "Becker (192.0.2.1:6053)"
+    )
