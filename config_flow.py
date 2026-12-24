@@ -46,6 +46,7 @@ from homeassistant.helpers.selector import (
 )
 from homeassistant.util import dt as dt_util
 
+from homeassistant.helpers.service_info.usb import UsbServiceInfo
 from .const import (
     BACKUP_PREFIX,
     CHANNEL_PATTERN,
@@ -143,6 +144,26 @@ def _test_connection(device: str) -> None:
     BeckerConnection(device, strict=True).close()
 
 
+def _is_same_device(first: str, second: str) -> bool:
+    """Return if two device strings name the same port (blocking).
+
+    Local ports are resolved first, because /dev/serial/by-id/... is a
+    symlink to e.g. /dev/ttyACM0.
+    """
+    if first == second:
+        return True
+    return (
+        first.startswith("/dev/")
+        and second.startswith("/dev/")
+        and os.path.realpath(first) == os.path.realpath(second)
+    )
+
+
+def _title_from_device(device: str) -> str:
+    """Return a short entry title without URL credentials or filters."""
+    return f"Becker ({device.partition('?')[0].rstrip('/').rsplit('/', 1)[-1]})"
+
+
 def _validate_cover_input(
     user_input: dict[str, Any], require_channel: bool
 ) -> dict[str, str]:
@@ -198,6 +219,54 @@ class BeckerConfigFlow(ConfigFlow, domain=DOMAIN):
         """Return subentries supported by this integration."""
         return {SUBENTRY_TYPE_COVER: CoverSubentryFlowHandler}
 
+    _usb_device: str
+
+    async def async_step_usb(self, discovery_info: UsbServiceInfo) -> ConfigFlowResult:
+        """Handle a Centronic stick found on a USB port."""
+        device = discovery_info.device
+        await self.async_set_unique_id(device)
+        self._abort_if_unique_id_configured()
+        # An entry may name the same port differently, e.g. /dev/ttyACM0
+        for entry in self._async_current_entries(include_ignore=False):
+            if await self.hass.async_add_executor_job(
+                _is_same_device, entry.data[CONF_DEVICE], device
+            ):
+                return self.async_abort(reason="already_configured")
+        self._usb_device = device
+        self.context["title_placeholders"] = {
+            "name": discovery_info.description or "Centronic"
+        }
+        return await self.async_step_usb_confirm()
+
+    async def async_step_usb_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Confirm the setup of a discovered stick."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                await self.hass.async_add_executor_job(
+                    _test_connection, self._usb_device
+                )
+            except BeckerConnectionError:
+                errors["base"] = "cannot_connect"
+            else:
+                return self.async_create_entry(
+                    title=_title_from_device(self._usb_device),
+                    data={
+                        CONF_CONNECTION_TYPE: CONNECTION_TYPE_SERIAL,
+                        CONF_DEVICE: self._usb_device,
+                        CONF_FILENAME: DEFAULT_DB_FILENAME,
+                    },
+                )
+
+        self._set_confirm_only()
+        return self.async_show_form(
+            step_id="usb_confirm",
+            description_placeholders={"device": self._usb_device},
+            errors=errors,
+        )
+
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
@@ -229,7 +298,7 @@ class BeckerConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors["base"] = "cannot_connect"
             else:
                 return self.async_create_entry(
-                    title=f"Becker ({device.rsplit('/', 1)[-1]})",
+                    title=_title_from_device(device),
                     data={
                         CONF_CONNECTION_TYPE: CONNECTION_TYPE_SERIAL,
                         CONF_DEVICE: device,
@@ -315,6 +384,34 @@ class BeckerConfigFlow(ConfigFlow, domain=DOMAIN):
             menu_options=["reconfigure_serial", "reconfigure_network"],
         )
 
+    @callback
+    def _async_update_entry_and_abort(
+        self, entry: ConfigEntry, data_updates: dict[str, Any]
+    ) -> ConfigFlowResult:
+        """Save new connection data and reload the entry exactly once."""
+        if entry.update_listeners:
+            # A loaded entry reloads itself through its update listener
+            return self.async_update_and_abort(entry, data_updates=data_updates)
+        return self.async_update_reload_and_abort(entry, data_updates=data_updates)
+
+    async def _async_test_reconfigured_device(
+        self, entry: ConfigEntry, device: str
+    ) -> None:
+        """Validate a replacement device for an existing entry.
+
+        Ports are opened exclusively, so the port the running entry holds
+        cannot be opened a second time. Its open connection is proof enough.
+        """
+        if (
+            entry.state is ConfigEntryState.LOADED
+            and entry.runtime_data.communicator.is_available()
+            and await self.hass.async_add_executor_job(
+                _is_same_device, entry.data[CONF_DEVICE], device
+            )
+        ):
+            return
+        await self.hass.async_add_executor_job(_test_connection, device)
+
     async def async_step_reconfigure_serial(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -325,11 +422,11 @@ class BeckerConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             device = user_input[CONF_DEVICE]
             try:
-                await self.hass.async_add_executor_job(_test_connection, device)
+                await self._async_test_reconfigured_device(entry, device)
             except BeckerConnectionError:
                 errors["base"] = "cannot_connect"
             else:
-                return self.async_update_reload_and_abort(
+                return self._async_update_entry_and_abort(
                     entry,
                     data_updates={
                         CONF_CONNECTION_TYPE: CONNECTION_TYPE_SERIAL,
@@ -371,11 +468,11 @@ class BeckerConfigFlow(ConfigFlow, domain=DOMAIN):
             port = user_input[CONF_PORT]
             device = f"{host}:{port}"
             try:
-                await self.hass.async_add_executor_job(_test_connection, device)
+                await self._async_test_reconfigured_device(entry, device)
             except BeckerConnectionError:
                 errors["base"] = "cannot_connect"
             else:
-                return self.async_update_reload_and_abort(
+                return self._async_update_entry_and_abort(
                     entry,
                     data_updates={
                         CONF_CONNECTION_TYPE: CONNECTION_TYPE_NETWORK,

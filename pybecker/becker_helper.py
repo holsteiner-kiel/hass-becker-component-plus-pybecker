@@ -6,9 +6,9 @@ import threading
 import queue
 from typing import Any, Callable, Tuple
 import os
+import socket
 import sys
-import serial
-import serial.tools.list_ports
+import serialx
 
 STX = b'\x02'
 ETX = b'\x03'
@@ -40,6 +40,17 @@ MAX_FRAME_LENGTH = 44
 
 COMMANDS = {b'0': 'RELEASE', b'1': 'HALT', b'2': 'UP', b'4': 'DOWN', b'8': 'TRAIN'}
 COMMUNICATION_TIMEOUT = 0.3
+# Longest time one read waits for data. Also bounds how long a queued command
+# waits before the communicator thread picks it up.
+READ_TIMEOUT = 0.1
+# Pause between attempts to reopen a lost connection or resend a failed packet
+RETRY_INTERVAL = 1.0
+
+# Detect a network bridge that vanished without closing the connection:
+# probe after 30 idle seconds, give up after 3 failed probes 10 seconds apart.
+KEEPALIVE_OPTIONS = (("TCP_KEEPIDLE", 30), ("TCP_KEEPINTVL", 10), ("TCP_KEEPCNT", 3))
+# Give up on sent but unacknowledged data after 30 seconds (milliseconds)
+TCP_USER_TIMEOUT_MS = 30_000
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -98,7 +109,7 @@ class BeckerConnection():
     Connection class for Becker centronic USB Stick.
     """
     # Minimum seconds between full teardown/rebuild attempts of the
-    # underlying pyserial object once it gets stuck failing to open.
+    # underlying serialx object once it gets stuck failing to open.
     RECONNECT_REBUILD_INTERVAL = 10
 
     def __init__(self, device: str, strict: bool = False) -> None:
@@ -111,18 +122,18 @@ class BeckerConnection():
         self._device, self._is_serial = self._validate_device(device)
         self._connection = self._build_serial()
         self._last_rebuild_attempt = 0.0
+        self._next_open_attempt = 0.0
         self._open(strict=strict)
 
     def _build_serial(self):
-        """Create a fresh pyserial Serial object for the configured device."""
+        """Create a fresh, unopened serialx object for the configured device."""
         try:
-            return serial.serial_for_url(
+            return serialx.serial_for_url(
                 self.device,
                 baudrate=115200,
-                timeout=0,
-                do_not_open=True
+                read_timeout=READ_TIMEOUT,
             )
-        except serial.SerialException as err:
+        except (serialx.SerialException, OSError, ValueError) as err:
             raise BeckerConnectionError(
                 "Error when trying to establish connection using {}.".format(self.device)
             ) from err
@@ -148,7 +159,7 @@ class BeckerConnection():
         try:
             self._connection.write(packet)
         except Exception:
-            # Re-connect on error (covers SerialException and raw OSError on unplug)
+            # Re-connect on error (serialx raises OSError on unplug)
             _LOGGER.debug("Write failed. Try to close and re-open connection to %s", self.device)
             try:
                 self._connection.close()
@@ -164,7 +175,7 @@ class BeckerConnection():
         try:
             packet = self._connection.read(1024)
         except Exception:
-            # Re-connect on error (covers SerialException and raw OSError on unplug)
+            # Re-connect on error (serialx raises OSError on unplug)
             _LOGGER.debug("Read failed. Try to close and re-open connection to %s", self.device)
             try:
                 self._connection.close()
@@ -177,33 +188,57 @@ class BeckerConnection():
         if self._connection.is_open:
             return
 
+        # Do not hammer a missing device from the communicator loop
+        if not strict and time.monotonic() < self._next_open_attempt:
+            return
+
         _LOGGER.debug("Try to open connection.")
         try:
             self._connection.open()
+            self._enable_keepalive()
         except Exception as err:  # pylint: disable=broad-except
+            self._next_open_attempt = time.monotonic() + RETRY_INTERVAL
             if strict:
                 raise BeckerConnectionError(
                     f"Could not open Becker connection to {self.device}: {err}"
                 ) from err
 
-            if self.is_serial:
-                _LOGGER.debug(
-                    "Establish connection to %s failed, will retry: %s",
-                    self.device,
-                    err,
-                )
+            _LOGGER.debug(
+                "Establish connection to %s failed, will retry: %s",
+                self.device,
+                err,
+            )
+            # Plain sockets reopen cleanly. Everything else is rebuilt: local
+            # ports may hold stale state, and ESPHome ports are bound to a
+            # placeholder until the ESPHome integration has loaded.
+            if not self.device.startswith("socket://"):
                 self._maybe_rebuild()
-            else:
-                _LOGGER.debug(
-                    "Establish connection to %s failed, will retry: %s",
-                    self.device,
-                    err,
-                )
+
+    def _enable_keepalive(self) -> None:
+        """Let the kernel detect a dead peer on plain TCP connections."""
+        if not self.device.startswith("socket://"):
+            return
+        # serialx has no public accessor for the socket or its options
+        sock = getattr(self._connection, "_socket", None)
+        if not isinstance(sock, socket.socket):
+            _LOGGER.debug("No socket to enable TCP keepalive on")
+            return
+        try:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+            for name, value in (
+                *KEEPALIVE_OPTIONS,
+                ("TCP_USER_TIMEOUT", TCP_USER_TIMEOUT_MS),
+            ):
+                # Not every platform has all options
+                if (option := getattr(socket, name, None)) is not None:
+                    sock.setsockopt(socket.IPPROTO_TCP, option, value)
+        except OSError as err:
+            _LOGGER.debug("Could not enable TCP keepalive: %s", err)
 
     def _maybe_rebuild(self) -> None:
-        """Periodically tear down and recreate the underlying pyserial object.
+        """Periodically tear down and recreate the underlying serialx object.
 
-        A stale pyserial Serial instance can end up wedged after the
+        A stale serial instance can end up wedged after the
         OS-level device path disappears and reappears (e.g. the USB stick
         was power-cycled). Simply retrying .open() on the same object can
         fail to recover even once the device is back, because the object
@@ -239,13 +274,16 @@ class BeckerConnection():
         is_socket = True
         if device is None:
             device = DEFAULT_DEVICE_NAME
+        if "://" in device:
+            # socket://, rfc2217://, esphome://, ... are resolved by serialx
+            return device, False
         if "/dev/" in device:
             if not os.path.exists(device):
                 raise BeckerConnectionError("{} is not existing".format(device))
             is_serial = True
             is_socket = False
         elif sys.platform.startswith('win') and 'COM' in device.upper():
-            if not device.upper() in [i.device for i in serial.tools.list_ports.comports()]:
+            if not device.upper() in [i.device for i in serialx.list_serial_ports()]:
                 raise BeckerConnectionError("{} is not existing".format(device))
             is_serial = True
             is_socket = False
@@ -301,7 +339,9 @@ class BeckerCommunicator(threading.Thread):
         self._notify_availability_if_changed()    # pylint: disable=simplifiable-if-expression
         pending_packet = None
         while True:
-            # Read bytes from serial port
+            loop_start = time.monotonic()
+            data = bytes()
+            # Read bytes from serial port, waiting up to READ_TIMEOUT for them
             if callback_valid:
                 try:
                     data = self._connection.read()
@@ -334,6 +374,7 @@ class BeckerCommunicator(threading.Thread):
                             "Keeping it pending for retry after reconnect.",
                             err,
                         )
+                        self._timeout = time.time() + RETRY_INTERVAL
                     else:
                         self._timeout = time.time() + COMMUNICATION_TIMEOUT
                         self._log(pending_packet, "Sent packet: ")
@@ -341,8 +382,10 @@ class BeckerCommunicator(threading.Thread):
 
             self._notify_availability_if_changed()
 
-            # Sleep for thread switch and wait time between packets
-            time.sleep(0.1)
+            # The read normally does the waiting. Make up for reads that return
+            # early without data, e.g. because the connection is down.
+            if not data:
+                time.sleep(max(0.0, READ_TIMEOUT - (time.monotonic() - loop_start)))
             if self._force_stop_flag.is_set():
                 _LOGGER.warning(
                     "Force-stopping BeckerCommunicator with pending RF commands"

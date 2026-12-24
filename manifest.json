@@ -7,11 +7,24 @@
   "config_flow": true,
   "dependencies": [
     "file_upload",
-    "http"
+    "http",
+    "usb"
   ],
   "documentation": "https://github.com/holsteiner-kiel/hass-becker-component-plus-pybecker",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/holsteiner-kiel/hass-becker-component-plus-pybecker/issues",
-  "requirements": [],
-  "version": "0.7.2"
+  "requirements": [
+    "serialx>=1.8.0"
+  ],
+  "usb": [
+    {
+      "description": "*centronic*",
+      "known_devices": [
+        "Becker Centronic USB stick"
+      ],
+      "pid": "0013",
+      "vid": "2638"
+    }
+  ],
+  "version": "0.8.0"
 }

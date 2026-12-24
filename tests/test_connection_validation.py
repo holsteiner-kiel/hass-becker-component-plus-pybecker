@@ -3,7 +3,7 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
-import serial
+import serialx
 
 from custom_components.becker.pybecker.becker_helper import (
     BeckerConnection,
@@ -14,7 +14,7 @@ from custom_components.becker.pybecker.becker_helper import (
 def _failing_serial() -> MagicMock:
     connection = MagicMock()
     connection.is_open = False
-    connection.open.side_effect = serial.SerialException("connection refused")
+    connection.open.side_effect = serialx.SerialException("connection refused")
     return connection
 
 
@@ -22,7 +22,7 @@ def test_strict_connection_raises_when_open_fails() -> None:
     connection = _failing_serial()
 
     with patch(
-        "custom_components.becker.pybecker.becker_helper.serial.serial_for_url",
+        "custom_components.becker.pybecker.becker_helper.serialx.serial_for_url",
         return_value=connection,
     ):
         with pytest.raises(BeckerConnectionError, match="Could not open"):
@@ -33,7 +33,7 @@ def test_runtime_connection_keeps_resilient_open_behavior() -> None:
     connection = _failing_serial()
 
     with patch(
-        "custom_components.becker.pybecker.becker_helper.serial.serial_for_url",
+        "custom_components.becker.pybecker.becker_helper.serialx.serial_for_url",
         return_value=connection,
     ):
         becker_connection = BeckerConnection("127.0.0.1:5999")
@@ -52,7 +52,7 @@ def test_strict_connection_closes_successful_connection() -> None:
     connection.open.side_effect = open_connection
 
     with patch(
-        "custom_components.becker.pybecker.becker_helper.serial.serial_for_url",
+        "custom_components.becker.pybecker.becker_helper.serialx.serial_for_url",
         return_value=connection,
     ):
         becker_connection = BeckerConnection("127.0.0.1:5000", strict=True)

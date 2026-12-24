@@ -84,12 +84,10 @@ devices: done
 diagnostics: done
 
 discovery-update-info:
-  status: todo
-  comment: Revisit together with USB discovery support.
+  status: exempt
+  comment: A USB stick is addressed by its stable by-id path, so there is no changing network information to update.
 
-discovery:
-  status: todo
-  comment: Evaluate USB discovery once the Centronic stick VID/PID descriptors are confirmed.
+discovery: done
 
 docs-data-update: done
 

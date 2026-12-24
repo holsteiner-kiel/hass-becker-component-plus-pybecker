@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.8.0
+
+Moves the serial connection to `serialx`, the serial library Home Assistant
+itself uses. Entity IDs, unique IDs, the `centronic-stick.db` file, RF frames
+and the YAML import are unchanged.
+
+- Replace `pyserial` with `serialx`
+- Fix reconfiguring an entry without changing its port: the port is opened exclusively, so testing it while the integration was using it failed with "cannot connect"
+- Support serial ports of ESPHome devices, which the port selector already offered
+- Discover the Centronic USB stick (`2638:0013`) automatically
+- Handle received remote commands without the former delay of up to 0.1 seconds
+- Try to reopen a lost connection once per second instead of ten times, with matching log output
+- Detect a network bridge that disappears without closing the connection within about a minute (TCP keepalive)
+- Reload only once after reconfiguring, and stop using device info access that Home Assistant 2027.12 removes
+- Report unsupported port URLs as a connection error instead of an unknown error
+- Keep URL parameters such as ESPHome keys out of the entry title
+- Require Home Assistant 2026.6: older versions lack the port selector or ship a `serialx` that does not detect an unplugged stick
+- The pySerial-only URL schemes `spy://`, `loop://`, `hwgrep://` and `alt://` are no longer supported; `socket://` and `rfc2217://` still work
+
 ## 0.7.2
 
 A bug-fix and HACS-readiness release. Entity IDs, unique IDs, the

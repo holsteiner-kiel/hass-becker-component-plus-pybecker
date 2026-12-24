@@ -1,5 +1,6 @@
 {
   "config": {
+    "flow_title": "{name}",
     "step": {
       "user": {
         "title": "Becker Centronic Stick",
@@ -64,6 +65,10 @@
           "port": "TCP-Port der Bridge.",
           "filename": "SQLite-Datei mit Kopplungs- und Rolling-Code-Daten."
         }
+      },
+      "usb_confirm": {
+        "title": "Becker Centronic Stick gefunden",
+        "description": "Möchtest du den Becker Centronic Stick an `{device}` einrichten?"
       }
     },
     "error": {

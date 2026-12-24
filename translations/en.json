@@ -1,5 +1,6 @@
 {
   "config": {
+    "flow_title": "{name}",
     "step": {
       "user": {
         "title": "Becker Centronic stick",
@@ -64,6 +65,10 @@
           "port": "TCP port of the bridge.",
           "filename": "SQLite file storing pairing and rolling-code data."
         }
+      },
+      "usb_confirm": {
+        "title": "Becker Centronic stick found",
+        "description": "Do you want to set up the Becker Centronic stick on `{device}`?"
       }
     },
     "error": {

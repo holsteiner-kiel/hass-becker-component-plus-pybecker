@@ -216,14 +216,12 @@ class BeckerEntity(CoverEntity, RestoreEntity):
         self._attr = dict()
         self._channel = channel
         self._attr_unique_id = channel
-        device_info = DeviceInfo(
+        self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"{entry_id}_{channel}")},
             name=name,
             manufacturer=MANUFACTURER,
+            **({"via_device_id": parent_device_id} if parent_device_id else {}),
         )
-        if parent_device_id is not None:
-            device_info["via_device_id"] = parent_device_id
-        self._attr_device_info = device_info
         self._attr[CONF_CHANNEL] = str(channel)
         self._cover_features = COVER_FEATURES
         # Template
