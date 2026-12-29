@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.1b1 (test release)
 
 No change in behaviour. Entity IDs, unique IDs and the `centronic-stick.db`
 file are unchanged.
