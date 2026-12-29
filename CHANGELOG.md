@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+No change in behaviour. Entity IDs, unique IDs and the `centronic-stick.db`
+file are unchanged.
+
+- Move the integration to `custom_components/becker/`, the standard repository layout
+- Declare categories and connectivity, so the Home Assistant Marketplace can filter on them
+- Test against Home Assistant 2026.12 with the official `pytest-homeassistant` package
+- Run the Marketplace validation without ignored checks
+
 ## 0.8.0
 
 Moves the serial connection to `serialx`, the serial library Home Assistant

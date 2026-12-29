@@ -1,10 +1,16 @@
 {
   "domain": "becker",
   "name": "Becker",
+  "categories": [
+    "blinds_curtains"
+  ],
   "codeowners": [
     "@holsteiner-kiel"
   ],
   "config_flow": true,
+  "connectivity": [
+    "rf"
+  ],
   "dependencies": [
     "file_upload",
     "http",
