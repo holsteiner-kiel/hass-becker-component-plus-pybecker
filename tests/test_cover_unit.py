@@ -618,3 +618,9 @@ async def test_template_invalid_result_keeps_current_position() -> None:
 
     assert entity.current_cover_position == before
     entity.async_schedule_update_ha_state.assert_called_once()
+
+
+def test_remote_id_attribute_has_a_stable_order() -> None:
+    entity = _entity(remote_id="43B8D:1,1737B:2,43B8D:0")
+
+    assert entity._attr["remote_id"] == "1737B2, 1737BF, 43B8D0, 43B8D1, 43B8DF"

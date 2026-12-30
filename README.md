@@ -111,6 +111,7 @@ Use the **Remote** event entity or debug logging to determine the remote ID and 
 ## Known limitations
 
 - Becker Centronic covers do not provide native position feedback. Position control is estimated from travel time unless an external position template is configured.
+- A roof window with its own rain sensor can close, or refuse to open, without Home Assistant noticing. Home Assistant then shows the position it calculated from the last command, not the real one. An external window contact can correct this, see [Position by value template](#position-by-value-template).
 - RF commands use rolling-code counters stored in Home Assistant. Restoring an older database or state export can desynchronize a receiver, so rollback protection is deliberately enforced.
 - Only sticks that identify as `2638:0013` with "Centronic" in their name are discovered automatically; select the serial port of any other stick during setup.
 - The serial port is opened exclusively, so no other program or integration can use the stick at the same time.
@@ -333,10 +334,10 @@ You can calculate the `intermediate_position_up`. You need to measure the runtim
 closed position to the intermediate position in direction UP (double tap UP 
 on your remote). Divide the measured time by the `travelling_time_up` and 
 multiply the result by `100`.  
-You can do the same for the `intermediate_position_up`. Measure the runtime from 
-closed position to the intermediate position in direction DOWN (double tap DOWN on 
-your remote). Divide the measured time by the `travelling_time_up` and multiply 
-the result by `100`.
+You can do the same for the `intermediate_position_down`. Measure the runtime from 
+open position to the intermediate position in direction DOWN (double tap DOWN on 
+your remote). Divide the measured time by the `travelling_time_down`, multiply 
+the result by `100` and subtract it from `100`.
 ```yaml
   - platform: becker
     covers:
