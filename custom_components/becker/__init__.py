@@ -7,11 +7,12 @@ from functools import partial
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_DEVICE, CONF_FILENAME
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.const import CONF_DEVICE, CONF_FILENAME, Platform
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady, HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import dispatcher_send
 from homeassistant.helpers.typing import ConfigType
@@ -261,6 +262,33 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         DOMAIN, "log_units", handle_log_units, LOG_UNITS_SCHEMA
     )
     hass.http.register_view(BeckerDownloadView())
+    return True
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: BeckerConfigEntry) -> bool:
+    """Migrate an old config entry."""
+    if entry.version > 1:
+        # Created by a newer, incompatible version
+        return False
+
+    if entry.minor_version < 2:
+        # Cover and button unique IDs were only the channel, so the covers of
+        # a second stick on the same channel were rejected as duplicates.
+        prefix = f"{entry.entry_id}_"
+
+        @callback
+        def _add_entry_id(entity: er.RegistryEntry) -> dict[str, str] | None:
+            if entity.domain not in (
+                Platform.COVER,
+                Platform.BUTTON,
+            ) or entity.unique_id.startswith(prefix):
+                return None
+            return {"new_unique_id": f"{prefix}{entity.unique_id}"}
+
+        await er.async_migrate_entries(hass, entry.entry_id, _add_entry_id)
+        hass.config_entries.async_update_entry(entry, minor_version=2)
+        _LOGGER.debug("Migrated entry %s to version 1.2", entry.entry_id)
+
     return True
 
 

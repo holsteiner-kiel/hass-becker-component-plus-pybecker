@@ -118,7 +118,7 @@ Use the **Remote** event entity or debug logging to determine the remote ID and 
 - RF commands use rolling-code counters stored in Home Assistant. Restoring an older database or state export can desynchronize a receiver, so rollback protection is deliberately enforced.
 - Only sticks that identify as `2638:0013` with "Centronic" in their name are discovered automatically; select the serial port of any other stick during setup.
 - The serial port is opened exclusively, so no other program or integration can use the stick at the same time.
-- Home Assistant 2026.6 or newer is required.
+- Home Assistant 2026.8 or newer is required.
 - Pairing still requires the target Becker receiver to be placed into its learn/pairing mode.
 - Network connections require a transparent serial-to-TCP bridge; the integration does not configure or manage that bridge.
 - Legacy YAML configuration is supported for migration but is deprecated in favor of UI configuration.

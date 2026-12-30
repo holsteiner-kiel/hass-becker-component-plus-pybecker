@@ -1,9 +1,12 @@
 # pylint: disable=missing-function-docstring
 # pylint: disable=missing-class-docstring
 import logging
+import os
 import re
 import asyncio
+import threading
 from random import randrange
+from weakref import WeakValueDictionary
 
 from .becker_helper import finalize_code
 from .becker_helper import generate_code
@@ -36,6 +39,45 @@ COMMAND_CLEARPOS4 = 0x93
 
 _LOGGER = logging.getLogger(__name__)
 
+_DB_LOCKS = WeakValueDictionary()
+_DB_LOCKS_GUARD = threading.Lock()
+
+
+def _operation_lock_for(filename):
+    """Return the operation lock of a database file.
+
+    Several sticks can share one database file. A command reads the
+    rolling-code counter, increments it and writes it back, so commands of
+    all sticks using the same file must not overlap.
+    """
+    path = os.path.realpath(filename)
+    with _DB_LOCKS_GUARD:
+        lock = _DB_LOCKS.get(path)
+        if lock is None:
+            lock = _DB_LOCKS[path] = asyncio.Lock()
+        return lock
+
+
+async def _run_db(func, *args):
+    """Run a blocking database call in the executor.
+
+    A started call is always awaited, even if the caller is cancelled:
+    otherwise a late write could overwrite the rolling-code counter of a
+    command that acquired the operation lock in the meantime.
+    """
+    future = asyncio.get_running_loop().run_in_executor(None, func, *args)
+    try:
+        return await asyncio.shield(future)
+    except asyncio.CancelledError:
+        while not future.done():
+            try:
+                await asyncio.wait([future])
+            except asyncio.CancelledError:
+                continue
+        if not future.cancelled() and (err := future.exception()) is not None:
+            _LOGGER.error("Database call failed after cancellation: %s", err)
+        raise
+
 
 class Becker:
     """
@@ -64,7 +106,6 @@ class Becker:
             :type device_name: str
             :type init_dummy: bool
         """
-        self.operation_lock = asyncio.Lock()
         self.communicator = BeckerCommunicator(
             device_name,
             callback,
@@ -74,6 +115,7 @@ class Becker:
             retry_delay=retry_delay,
         )
         self.db = Database(db_filename)
+        self.operation_lock = _operation_lock_for(self.db.filename)
 
         # If no unit is defined create a dummy one
         units = self.db.get_all_units()
@@ -169,7 +211,7 @@ class Becker:
                 code = generate_code(channel, unit, COMMAND_DOWN)
 
             unit[1] += 1
-            self.db.set_unit(unit, test)
+            await _run_db(self.db.set_unit, unit, test)
             await self.write([code])
 
             await asyncio.sleep(int(mt.group(2)))
@@ -177,7 +219,7 @@ class Becker:
             # stop moving
             code = generate_code(channel, unit, COMMAND_HALT)
             unit[1] += 1
-            self.db.set_unit(unit, test)
+            await _run_db(self.db.set_unit, unit, test)
             await self.write([code])
             return
 
@@ -190,7 +232,7 @@ class Becker:
         # Persist the counter before queueing: once a code may reach the
         # motor, its rolling-code value must never be reused, even if
         # queueing fails part-way through a multi-packet command.
-        self.db.set_unit(unit, test)
+        await _run_db(self.db.set_unit, unit, test)
         await self.write(codes)
 
     async def send(self, channel, cmd, test=False):
@@ -204,10 +246,10 @@ class Becker:
 
             # device check implemented in BeckerCommunicator
             if un > 0:
-                unit = self.db.get_unit(un)
+                unit = await _run_db(self.db.get_unit, un)
                 await self.run_codes(ch, unit, cmd, test)
             else:
-                units = self.db.get_all_units()
+                units = await _run_db(self.db.get_all_units)
                 for unit in units:
                     await self.run_codes(ch, unit, cmd, test)
 
@@ -268,7 +310,7 @@ class Becker:
     async def list_units(self):
         """Return all configured units as a list."""
         async with self.operation_lock:
-            return self.db.get_all_units()
+            return await _run_db(self.db.get_all_units)
 
     @staticmethod
     def _split_channel(channel):
@@ -285,19 +327,22 @@ class Becker:
         """Init unconfigured units in database and send init call"""
         # check if unit is configured
         un, ch = self._split_channel(channel)   # pylint: disable=unused-variable
-        unit = self.db.get_unit(un)
-        if unit[2] == 0:
-            _LOGGER.warning(
-                "Unit %s%s with channel %s not registered in database file %s!",
-                un,
-                " of " + name if name is not None else "",
-                channel,
-                self.db.filename,
-            )
-            # set the unit as configured
-            unit[1] = randrange(10, 40, 1)
-            unit[2] = 1
-            self.db.set_unit(unit)
+        async with self.operation_lock:
+            unit = await _run_db(self.db.get_unit, un)
+            unconfigured = unit[2] == 0
+            if unconfigured:
+                _LOGGER.warning(
+                    "Unit %s%s with channel %s not registered in database file %s!",
+                    un,
+                    " of " + name if name is not None else "",
+                    channel,
+                    self.db.filename,
+                )
+                # set the unit as configured
+                unit[1] = randrange(10, 40, 1)
+                unit[2] = 1
+                await _run_db(self.db.set_unit, unit)
+        if unconfigured:
             # send init call to sync with database (5 required for my Roto cover)
             for init_call_count in range(1,6):
                 _LOGGER.debug(
