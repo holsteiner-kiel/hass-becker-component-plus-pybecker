@@ -12,7 +12,10 @@ from custom_components.becker.config_flow import (
     _read_upload,
     _remove_upload_copy,
 )
+from custom_components.becker.db_transfer import apply_units, read_units
+from custom_components.becker.pybecker.database import Database
 from homeassistant.core import HomeAssistant
+from homeassistant.setup import async_setup_component
 
 PROCESS = "custom_components.becker.config_flow.process_uploaded_file"
 
@@ -62,3 +65,52 @@ def test_failed_copy_leaves_no_folder_behind(tmp_path: Path) -> None:
         _copy_upload(None, "id")
 
     assert not folder.exists()
+
+
+async def test_import_with_the_real_upload_component(
+    hass: HomeAssistant, hass_storage, hass_client, mock_becker, mock_config_entry, tmp_path: Path
+) -> None:
+    """Upload over HTTP, import, and leave neither upload nor copy behind."""
+    live = tmp_path / "live.db"
+    Database(str(live)).close()
+    replacement = tmp_path / "replacement.db"
+    Database(str(replacement)).close()
+    apply_units(
+        str(replacement), [{"code": "1737b", "increment": 42, "configured": 1}]
+    )
+    assert await async_setup_component(hass, "file_upload", {})
+    mock_config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        mock_config_entry,
+        data={**mock_config_entry.data, "filename": str(live)},
+    )
+    client = await hass_client()
+    with replacement.open("rb") as file:
+        response = await client.post("/api/file_upload", data={"file": file})
+    file_id = (await response.json())["file_id"]
+    uploads = hass.data["file_upload"]
+    folder = uploads.file_dir(file_id)
+    assert folder.exists()
+
+    options = hass.config_entries.options
+    flow = await options.async_init(mock_config_entry.entry_id)
+    flow = await options.async_configure(
+        flow["flow_id"], {"next_step_id": "import_db"}
+    )
+    copies = tmp_path / "copies"
+    copies.mkdir()
+    with patch(
+        "custom_components.becker.config_flow.tempfile.mkdtemp",
+        return_value=str(copies),
+    ):
+        result = await options.async_configure(flow["flow_id"], {"upload": file_id})
+    await hass.async_block_till_done()
+
+    assert result["reason"] == "import_done"
+    assert read_units(str(live))[0] == {
+        "code": "1737b",
+        "increment": 42,
+        "configured": 1,
+    }
+    assert not folder.exists()
+    assert not copies.exists()

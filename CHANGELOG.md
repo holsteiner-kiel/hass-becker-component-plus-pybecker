@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.9.0b1 (test release)
+## 0.9.0
 
 Addresses the review for the Home Assistant Marketplace catalog. RF frames, the
 `centronic-stick.db` file and entity IDs are unchanged.
