@@ -215,7 +215,7 @@ class BeckerEntity(CoverEntity, RestoreEntity):
         self._availability_signal = availability_signal
         self._attr = dict()
         self._channel = channel
-        self._attr_unique_id = channel
+        self._attr_unique_id = f"{entry_id}_{channel}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"{entry_id}_{channel}")},
             name=name,

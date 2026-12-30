@@ -3,6 +3,7 @@
 import logging
 import os
 import shutil
+import tempfile
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from pathlib import Path
@@ -29,7 +30,7 @@ from homeassistant.const import (
     CONF_VALUE_TEMPLATE,
 )
 from homeassistant.core import DOMAIN as HOMEASSISTANT_DOMAIN
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.issue_registry import IssueSeverity, async_create_issue
 from homeassistant.helpers.selector import (
     BooleanSelector,
@@ -209,7 +210,7 @@ class BeckerConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for a Becker Centronic stick."""
 
     VERSION = 1
-    MINOR_VERSION = 1
+    MINOR_VERSION = 2
 
     @classmethod
     @callback
@@ -803,8 +804,9 @@ class BeckerOptionsFlow(OptionsFlow):
 
         errors: dict[str, str] = {}
         if user_input is not None:
-            with process_uploaded_file(self.hass, user_input[CONF_UPLOAD]) as path:
-                raw = await self.hass.async_add_executor_job(path.read_bytes)
+            raw = await self.hass.async_add_executor_job(
+                _read_upload, self.hass, user_input[CONF_UPLOAD]
+            )
             try:
                 rows = parse_state_json(raw)
             except StateJSONError:
@@ -872,7 +874,10 @@ class BeckerOptionsFlow(OptionsFlow):
 
         errors: dict[str, str] = {}
         if user_input is not None:
-            with process_uploaded_file(self.hass, user_input[CONF_UPLOAD]) as path:
+            path = await self.hass.async_add_executor_job(
+                _copy_upload, self.hass, user_input[CONF_UPLOAD]
+            )
+            try:
                 valid = await self.hass.async_add_executor_job(
                     is_valid_becker_db, path
                 )
@@ -905,6 +910,8 @@ class BeckerOptionsFlow(OptionsFlow):
                                     path,
                                     backup,
                                 )
+            finally:
+                await self.hass.async_add_executor_job(_remove_upload_copy, path)
             if not errors:
                 self.hass.config_entries.async_schedule_reload(
                     self.config_entry.entry_id
@@ -922,6 +929,32 @@ class BeckerOptionsFlow(OptionsFlow):
             ),
             errors=errors,
         )
+
+
+def _read_upload(hass: HomeAssistant, file_id: str) -> bytes:
+    """Return the content of an uploaded file (blocking, run in executor)."""
+    with process_uploaded_file(hass, file_id) as path:
+        return path.read_bytes()
+
+
+def _copy_upload(hass: HomeAssistant, file_id: str) -> Path:
+    """Copy an uploaded file to a private folder (blocking, run in executor).
+
+    Leaving process_uploaded_file deletes the upload, which must not happen in
+    the event loop. The caller removes the copy with _remove_upload_copy.
+    """
+    with process_uploaded_file(hass, file_id) as path:
+        folder = Path(tempfile.mkdtemp(prefix="becker-import-"))
+        try:
+            return Path(shutil.copy2(path, folder / "upload.db"))
+        except OSError:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
+
+
+def _remove_upload_copy(path: Path) -> None:
+    """Remove the folder created by _copy_upload (blocking, run in executor)."""
+    shutil.rmtree(path.parent, ignore_errors=True)
 
 
 def _write_text(path: str, text: str) -> None:

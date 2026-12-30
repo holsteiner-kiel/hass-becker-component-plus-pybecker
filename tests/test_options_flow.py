@@ -372,5 +372,7 @@ async def test_import_db_uses_offline_swap_when_entry_not_loaded(
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "import_done"
+    # The import reloads the entry in the background
+    await hass.async_block_till_done()
     rows = {r["code"]: r for r in read_units(real_db)}
     assert rows["1737b"]["increment"] == 901

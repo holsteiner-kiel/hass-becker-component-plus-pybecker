@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.0
+
+Addresses the review for the Home Assistant Marketplace catalog. RF frames, the
+`centronic-stick.db` file and entity IDs are unchanged.
+
+- Run all database access outside the event loop, so a slow SD card no longer stalls Home Assistant with every command. The rolling-code counter is still saved before a command is queued, also if the command is cancelled
+- Commands of several sticks that share one database file wait for each other, so they cannot use the same rolling code
+- Handle uploaded files for the import completely outside the event loop
+- Covers and pair buttons of a second stick can use the same channel as those of the first. The unique IDs now contain the config entry; existing entities are migrated and keep their entity IDs, names and settings
+- Require Home Assistant 2026.8: 0.8.0 and 0.8.1 already failed to load covers and buttons on 2026.6 and 2026.7
+
 ## 0.8.1
 
 Prepares the integration for the Home Assistant Marketplace catalog. Commands,

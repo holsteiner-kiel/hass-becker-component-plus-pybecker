@@ -45,7 +45,7 @@ class BeckerPairButton(ButtonEntity):
         self._becker = becker
         self._entry_id = entry_id
         self._channel = channel
-        self._attr_unique_id = f"{channel}_pair"
+        self._attr_unique_id = f"{entry_id}_{channel}_pair"
         # Share the cover's device so the button shows up on the cover. The
         # name is set here too because platforms set up concurrently and the
         # button may register before the cover names the device.
