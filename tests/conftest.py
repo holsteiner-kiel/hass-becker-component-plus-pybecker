@@ -1,60 +1,13 @@
-"""Fixtures for the becker integration tests.
-
-This repository keeps the integration files in the repository root (HACS
-content_in_root layout). The Home Assistant test harness expects them under
-custom_components/becker, so copy them there before anything imports the
-integration. Symlinks do not work: pytest's import hook resolves them back
-to the repository root and fails to map the module name.
-"""
+"""Fixtures for the becker integration tests."""
 
 from collections.abc import Generator
 from pathlib import Path
-import shutil
-import sys
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
-from homeassistant.const import CONF_DEVICE, CONF_FILENAME
-from homeassistant.core import HomeAssistant
-
-ROOT = Path(__file__).parent.parent
-PACKAGE = ROOT / "custom_components" / "becker"
-
-COPIED = [
-    "__init__.py",
-    "binary_sensor.py",
-    "button.py",
-    "brand",
-    "config_flow.py",
-    "const.py",
-    "cover.py",
-    "db_transfer.py",
-    "diagnostics.py",
-    "event.py",
-    "http.py",
-    "travelcalculator.py",
-    "manifest.json",
-    "services.yaml",
-    "strings.json",
-    "translations",
-    "pybecker",
-]
-
-shutil.rmtree(PACKAGE, ignore_errors=True)
-PACKAGE.mkdir(parents=True)
-for name in COPIED:
-    source = ROOT / name
-    if source.is_dir():
-        shutil.copytree(source, PACKAGE / name, ignore=shutil.ignore_patterns("__pycache__"))
-    else:
-        shutil.copy2(source, PACKAGE / name)
-
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
-from custom_components.becker.const import (  # noqa: E402
+from custom_components.becker.const import (
     CONF_CHANNEL,
     CONF_CONNECTION_TYPE,
     CONNECTION_TYPE_SERIAL,
@@ -62,16 +15,10 @@ from custom_components.becker.const import (  # noqa: E402
     DOMAIN,
     SUBENTRY_TYPE_COVER,
 )
+from homeassistant.const import CONF_DEVICE, CONF_FILENAME
+from homeassistant.core import HomeAssistant
 
 TEST_DEVICE = "/dev/ttyUSB0"
-
-
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(
-    enable_custom_integrations: None,
-) -> Generator[None]:
-    """Enable loading custom integrations."""
-    yield
 
 
 @pytest.fixture
@@ -79,7 +26,7 @@ def hass_config_dir(hass_tmp_config_dir: str) -> str:
     """Use a per-test config dir instead of the shared package one.
 
     Without this, files written under hass.config.config_dir (e.g. the
-    import-flow backup files) land in pytest_homeassistant_custom_component's
+    import-flow backup files) land in pytest_homeassistant's
     static testing_config directory and leak across test runs.
     """
     return hass_tmp_config_dir

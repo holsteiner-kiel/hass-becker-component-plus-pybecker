@@ -1,13 +1,14 @@
 # Becker for Home Assistant
 
-<p align="center"><img src="brand/logo.png" alt="Becker for Home Assistant" width="512"></p>
+<p align="center"><img src="custom_components/becker/brand/logo.png" alt="Becker for Home Assistant" width="512"></p>
 
 [![CI](https://github.com/holsteiner-kiel/hass-becker-component-plus-pybecker/actions/workflows/ci.yml/badge.svg)](https://github.com/holsteiner-kiel/hass-becker-component-plus-pybecker/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-0.8.0-blue)
+[![Validate](https://github.com/holsteiner-kiel/hass-becker-component-plus-pybecker/actions/workflows/validate.yml/badge.svg)](https://github.com/holsteiner-kiel/hass-becker-component-plus-pybecker/actions/workflows/validate.yml)
+[![Release](https://img.shields.io/github/v/release/holsteiner-kiel/hass-becker-component-plus-pybecker)](https://github.com/holsteiner-kiel/hass-becker-component-plus-pybecker/releases)
 
-A maintained Home Assistant integration for controlling **Becker Centronic RF covers** with a Becker Centronic USB stick.
+A maintained Home Assistant integration for **Becker Centronic RF drives**, for example in **roller shutters** and **Roto roof windows**, using a Becker Centronic USB stick.
 
-This fork focuses on current Home Assistant releases, UI-first configuration, reliable RF communication and safe handling of Becker rolling-code state. It supports Becker roller shutters, blinds and sun protection as well as compatible Roto roof windows using RF remotes.
+This fork focuses on current Home Assistant releases, UI-first configuration, reliable RF communication and safe handling of Becker rolling-code state. Blinds and sun protection with Becker Centronic receivers are supported as well.
 
 Supported Centronic USB stick order numbers include **4035 200 041 0** and **4035 000 041 0**.
 
@@ -32,19 +33,22 @@ The project builds on the original work by [ole](https://github.com/ole1986), [N
 
 The bundled `pybecker/` code is based on Nicolas Berthel's **pybecker 1.1.0** and is maintained as an embedded fork for this Home Assistant integration. The original Centronic RF frame generation and rolling-code format are retained, while this fork adds Home Assistant-specific reliability improvements such as asynchronous command handling, serialized database access, reconnect and retry behavior, runtime availability reporting, diagnostics, and safe state import/export.
 
-
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
-### HACS
+### Marketplace (Home Assistant 2026.11 or newer) or HACS
 
-1. In HACS, open **⋮ → Custom repositories**, add `https://github.com/holsteiner-kiel/hass-becker-component-plus-pybecker` with type **Integration**.
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=holsteiner-kiel&repository=hass-becker-component-plus-pybecker&category=integration)
+
+1. Use the button above. It opens the Marketplace, or HACS on Home Assistant before 2026.11. You can also add `https://github.com/holsteiner-kiel/hass-becker-component-plus-pybecker` there by hand, with type **Integration**.
 2. Install **Becker Centronic**.
-3. Restart Home Assistant.
+3. Restart Home Assistant if you are asked to.
 4. Go to **Settings → Devices & services → Add integration** and search for **Becker**.
 
 ### Manual installation
 
-Copy the integration files to `/config/custom_components/becker/`, restart Home Assistant, then add **Becker** from **Settings → Devices & services**.
+Copy the folder `custom_components/becker` to `/config/custom_components/becker`, restart Home Assistant, then add **Becker** from **Settings → Devices & services**.
+<!-- ha-marketplace:exclude-end -->
 
 ## Supported hardware
 
@@ -55,7 +59,11 @@ Known USB stick order numbers:
 - **4035 200 041 0**
 - **4035 000 041 0**
 
-Supported end devices include Becker Centronic roller shutters, blinds and sun-protection receivers that can be paired with the USB stick. Compatible Roto roof-window installations using Becker RF remotes are also known to work.
+Compatible end devices are Becker Centronic RF drives and receivers that can be paired with the USB stick, for example:
+
+- roller shutters
+- Roto roof windows operated with Becker RF remotes
+- blinds and sun protection
 
 The integration can connect to the stick either locally over USB/serial or over a serial-to-TCP bridge such as ser2net.
 
@@ -329,10 +337,10 @@ You can calculate the `intermediate_position_up`. You need to measure the runtim
 closed position to the intermediate position in direction UP (double tap UP 
 on your remote). Divide the measured time by the `travelling_time_up` and 
 multiply the result by `100`.  
-You can do the same for the `intermediate_position_up`. Measure the runtime from 
-closed position to the intermediate position in direction DOWN (double tap DOWN on 
-your remote). Divide the measured time by the `travelling_time_up` and multiply 
-the result by `100`.
+You can do the same for the `intermediate_position_down`. Measure the runtime from 
+open position to the intermediate position in direction DOWN (double tap DOWN on 
+your remote). Divide the measured time by the `travelling_time_down`, multiply 
+the result by `100` and subtract it from `100`.
 ```yaml
   - platform: becker
     covers:

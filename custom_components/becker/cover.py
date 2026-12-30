@@ -268,7 +268,7 @@ class BeckerEntity(CoverEntity, RestoreEntity):
             id2 = i['id'].upper() + 'F'             # ALL channels of Multi-Channel-Remote
             self._remote_ids.update([id1.encode(), id2.encode()])
         if len(self._remote_ids) > 0:
-            self._attr[CONF_REMOTE_ID] = b", ".join(self._remote_ids).decode()
+            self._attr[CONF_REMOTE_ID] = b", ".join(sorted(self._remote_ids)).decode()
         self._attr_supported_features = self._cover_features
 
     async def async_added_to_hass(self):
