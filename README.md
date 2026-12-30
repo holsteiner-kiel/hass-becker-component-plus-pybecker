@@ -6,9 +6,9 @@
 [![Validate](https://github.com/holsteiner-kiel/hass-becker-component-plus-pybecker/actions/workflows/validate.yml/badge.svg)](https://github.com/holsteiner-kiel/hass-becker-component-plus-pybecker/actions/workflows/validate.yml)
 [![Release](https://img.shields.io/github/v/release/holsteiner-kiel/hass-becker-component-plus-pybecker)](https://github.com/holsteiner-kiel/hass-becker-component-plus-pybecker/releases)
 
-A maintained Home Assistant integration for controlling **Becker Centronic RF covers** with a Becker Centronic USB stick.
+A maintained Home Assistant integration for **Becker Centronic RF drives**, for example in **roller shutters** and **Roto roof windows**, using a Becker Centronic USB stick.
 
-This fork focuses on current Home Assistant releases, UI-first configuration, reliable RF communication and safe handling of Becker rolling-code state. It supports Becker roller shutters, blinds and sun protection as well as compatible Roto roof windows using RF remotes.
+This fork focuses on current Home Assistant releases, UI-first configuration, reliable RF communication and safe handling of Becker rolling-code state. Blinds and sun protection with Becker Centronic receivers are supported as well.
 
 Supported Centronic USB stick order numbers include **4035 200 041 0** and **4035 000 041 0**.
 
@@ -59,7 +59,11 @@ Known USB stick order numbers:
 - **4035 200 041 0**
 - **4035 000 041 0**
 
-Supported end devices include Becker Centronic roller shutters, blinds and sun-protection receivers that can be paired with the USB stick. Compatible Roto roof-window installations using Becker RF remotes are also known to work.
+Compatible end devices are Becker Centronic RF drives and receivers that can be paired with the USB stick, for example:
+
+- roller shutters
+- Roto roof windows operated with Becker RF remotes
+- blinds and sun protection
 
 The integration can connect to the stick either locally over USB/serial or over a serial-to-TCP bridge such as ser2net.
 
@@ -111,7 +115,6 @@ Use the **Remote** event entity or debug logging to determine the remote ID and 
 ## Known limitations
 
 - Becker Centronic covers do not provide native position feedback. Position control is estimated from travel time unless an external position template is configured.
-- A roof window with its own rain sensor can close, or refuse to open, without Home Assistant noticing. Home Assistant then shows the position it calculated from the last command, not the real one. An external window contact can correct this, see [Position by value template](#position-by-value-template).
 - RF commands use rolling-code counters stored in Home Assistant. Restoring an older database or state export can desynchronize a receiver, so rollback protection is deliberately enforced.
 - Only sticks that identify as `2638:0013` with "Centronic" in their name are discovered automatically; select the serial port of any other stick during setup.
 - The serial port is opened exclusively, so no other program or integration can use the stick at the same time.

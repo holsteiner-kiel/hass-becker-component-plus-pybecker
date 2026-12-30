@@ -10,7 +10,7 @@ entity IDs, unique IDs and the `centronic-stick.db` file are unchanged.
 - Test against Home Assistant 2026.12 with the official `pytest-homeassistant` package
 - Run the Marketplace validation without ignored checks
 - Keep the order of the IDs in the `remote_id` attribute stable; it could change with every restart
-- README: explain what Home Assistant cannot see of a roof window's own rain sensor, and correct how to calculate `intermediate_position_down`
+- README: name roller shutters and Roto roof windows as compatible devices, and correct how to calculate `intermediate_position_down`
 
 ## 0.8.0
 
