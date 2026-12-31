@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.1
+
+- Keep existing covers when updating directly from the YAML setup of 0.3.x. With 0.9.0 they came back as new entities with `_2` in the entity ID
+- README: the integration is now part of the Home Assistant Marketplace catalog
+
 ## 0.9.0
 
 Addresses the review for the Home Assistant Marketplace catalog. RF frames, the
