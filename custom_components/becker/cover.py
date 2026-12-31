@@ -8,6 +8,7 @@ import voluptuous as vol
 from homeassistant.components.cover import (
     ATTR_CURRENT_POSITION,
     ATTR_POSITION,
+    DOMAIN as COVER_DOMAIN,
     PLATFORM_SCHEMA,
     CoverDeviceClass,
     CoverEntity,
@@ -22,6 +23,7 @@ from homeassistant.const import (
     CONF_VALUE_TEMPLATE,
 )
 from homeassistant.exceptions import HomeAssistantError, TemplateError
+from homeassistant.helpers import entity_registry as er
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.device_registry import DeviceInfo, async_get_device_id_by_identifier
 from homeassistant.helpers.event import (
@@ -108,6 +110,22 @@ async def async_setup_platform(hass, config, async_add_entities, discovery_info=
     )
 
 
+def _adopt_yaml_cover(hass, entry_id, channel):
+    """Give the registry entry of a 0.3.x YAML cover its new unique ID.
+
+    Those covers have the bare channel as unique ID and no config entry, so
+    async_migrate_entry never sees them.
+    """
+    registry = er.async_get(hass)
+    unique_id = f"{entry_id}_{channel}"
+    if (
+        (entity_id := registry.async_get_entity_id(COVER_DOMAIN, DOMAIN, channel))
+        and registry.async_get(entity_id).config_entry_id is None
+        and not registry.async_get_entity_id(COVER_DOMAIN, DOMAIN, unique_id)
+    ):
+        registry.async_update_entity(entity_id, new_unique_id=unique_id)
+
+
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the becker covers of a config entry."""
     becker = entry.runtime_data
@@ -116,6 +134,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     for subentry_id, subentry in entry.subentries.items():
         if subentry.subentry_type != SUBENTRY_TYPE_COVER:
             continue
+        _adopt_yaml_cover(hass, entry.entry_id, subentry.data[CONF_CHANNEL])
         async_add_entities(
             [
                 _create_entity(

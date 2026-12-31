@@ -40,7 +40,7 @@ The bundled `pybecker/` code is based on Nicolas Berthel's **pybecker 1.1.0** an
 
 [![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=holsteiner-kiel&repository=hass-becker-component-plus-pybecker&category=integration)
 
-1. Use the button above. It opens the Marketplace, or HACS on Home Assistant before 2026.11. You can also add `https://github.com/holsteiner-kiel/hass-becker-component-plus-pybecker` there by hand, with type **Integration**.
+1. Use the button above. It opens the Marketplace, or HACS on Home Assistant before 2026.11. You can also search for **Becker Centronic** there.
 2. Install **Becker Centronic**.
 3. Restart Home Assistant if you are asked to.
 4. Go to **Settings → Devices & services → Add integration** and search for **Becker**.
